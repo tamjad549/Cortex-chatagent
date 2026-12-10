@@ -1,0 +1,8 @@
+venv/
+.env
+__pycache__/
+*.pyc
+data/chroma/
+data/logs/
+.ipynb_checkpoints/
+node_modules/
