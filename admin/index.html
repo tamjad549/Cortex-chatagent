@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cortex ChatAgent Admin</title>
+  <style>
+    :root { color-scheme: light; font: 15px/1.45 system-ui, sans-serif; color: #182230; background: #f3f5f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { padding: 20px 28px; background: #172b4d; color: white; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 21px; }
+    main { max-width: 1180px; margin: 24px auto; padding: 0 18px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .card, .panel { background: white; border: 1px solid #e0e5ec; border-radius: 10px; }
+    .card { padding: 16px; }
+    .card span { display: block; color: #667085; font-size: 13px; }
+    .card strong { display: block; margin-top: 5px; font-size: 24px; }
+    .layout { display: grid; grid-template-columns: minmax(230px, 0.8fr) minmax(360px, 1.7fr); gap: 16px; }
+    .panel { overflow: hidden; }
+    .panel h2 { padding: 15px 17px; border-bottom: 1px solid #e8ebf0; font-size: 16px; }
+    #handoffs { max-height: 65vh; overflow: auto; }
+    .handoff { display: block; width: 100%; padding: 13px 16px; text-align: left; border: 0; border-bottom: 1px solid #edf0f4; background: white; cursor: pointer; }
+    .handoff:hover, .handoff.selected { background: #eef4ff; }
+    .handoff strong, .handoff small { display: block; }
+    .handoff small { margin-top: 4px; color: #667085; overflow-wrap: anywhere; }
+    #conversation { height: 48vh; min-height: 250px; padding: 16px; overflow: auto; background: #fafbfc; }
+    .message { max-width: 85%; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .message small { display: block; margin-bottom: 3px; color: #667085; font-size: 11px; text-transform: uppercase; }
+    .customer { margin-left: auto; background: #e8f1ff; }
+    .agent { background: #e7f6ed; }
+    .bot { background: #eeeaf8; }
+    .reply { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #e8ebf0; }
+    textarea { flex: 1; min-height: 62px; resize: vertical; padding: 10px; border: 1px solid #cbd3df; border-radius: 7px; font: inherit; }
+    button.action { padding: 9px 13px; color: white; background: #2459a6; border: 0; border-radius: 7px; cursor: pointer; }
+    button.resolve { background: #21734a; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .empty, #status { padding: 16px; color: #667085; }
+    #status { padding: 10px 0; }
+    @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } #handoffs { max-height: 30vh; } .reply { flex-wrap: wrap; } textarea { flex-basis: 100%; } }
+  </style>
+</head>
+<body>
+  <header><h1>Cortex ChatAgent Admin</h1></header>
+  <main>
+    <section class="stats" id="stats" aria-label="Analytics"></section>
+    <div class="layout">
+      <section class="panel">
+        <h2>Waiting handoffs</h2>
+        <div id="handoffs"><p class="empty">Loading…</p></div>
+      </section>
+      <section class="panel">
+        <h2 id="chat-title">Select a handoff</h2>
+        <div id="conversation" aria-live="polite"><p class="empty">Choose a waiting handoff to view the conversation.</p></div>
+        <form class="reply" id="reply-form">
+          <textarea id="reply-text" placeholder="Write a reply…" aria-label="Reply" disabled></textarea>
+          <button class="action" id="send-button" disabled>Send reply</button>
+          <button class="action resolve" id="resolve-button" type="button" disabled>Resolve</button>
+        </form>
+      </section>
+    </div>
+    <p id="status" role="status"></p>
+  </main>
+  <script>
+    const API = window.CORTEX_API_URL || "http://localhost:8000";
+    let selectedSession = null;
+
+    // Escape every API value before it is placed into an HTML template.
+    function escapeHTML(value) {
+      return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[char]);
+    }
+
+    async function getJSON(path) {
+      const response = await fetch(API + path);
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
+      return response.json();
+    }
+
+    async function refreshAnalytics() {
+      const data = await getJSON("/analytics");
+      const items = [
+        ["Sessions", data.total_sessions],
+        ["Customer messages", data.total_customer_messages],
+        ["Answered", data.answered],
+        ["Unanswered", data.unanswered],
+        ["Answer rate", `${data.answer_rate_percent}%`],
+        ["Waiting handoffs", data.handoffs_waiting]
+      ];
+      document.getElementById("stats").innerHTML = items.map(([label, value]) =>
+        `<article class="card"><span>${escapeHTML(label)}</span><strong>${escapeHTML(value)}</strong></article>`
+      ).join("");
+    }
+
+    async function refreshHandoffs() {
+      const rows = await getJSON("/handoffs");
+      const list = document.getElementById("handoffs");
+      if (!rows.length) {
+        list.innerHTML = '<p class="empty">No waiting handoffs.</p>';
+        if (selectedSession) clearSelection();
+        return;
+      }
+      if (selectedSession && !rows.some(row => row.session_id === selectedSession)) clearSelection();
+      if (!selectedSession) selectedSession = rows[0].session_id;
+      list.innerHTML = rows.map(row => `
+        <button class="handoff ${row.session_id === selectedSession ? "selected" : ""}" data-session="${escapeHTML(row.session_id)}">
+          <strong>${escapeHTML(row.session_id)} · ${escapeHTML(row.channel)}</strong>
+          <small>${escapeHTML(row.last_customer_message || "No customer message")}</small>
+          <small>${escapeHTML(row.handoff_reason || "Waiting")}</small>
+        </button>`).join("");
+      list.querySelectorAll("[data-session]").forEach(button => button.addEventListener("click", () => {
+        selectedSession = button.dataset.session;
+        refreshHandoffs();
+        refreshConversation();
+      }));
+    }
+
+    async function refreshConversation() {
+      if (!selectedSession) return;
+      const data = await getJSON(`/sessions/${encodeURIComponent(selectedSession)}/messages`);
+      document.getElementById("chat-title").textContent = `Conversation · ${selectedSession}`;
+      const conversation = document.getElementById("conversation");
+      conversation.innerHTML = data.messages.length ? data.messages.map(message => `
+        <div class="message ${escapeHTML(message.role)}"><small>${escapeHTML(message.role)}</small>${escapeHTML(message.text)}</div>
+      `).join("") : '<p class="empty">No messages yet.</p>';
+      conversation.scrollTop = conversation.scrollHeight;
+      const waiting = data.status === "handoff";
+      document.getElementById("reply-text").disabled = !waiting;
+      document.getElementById("send-button").disabled = !waiting;
+      document.getElementById("resolve-button").disabled = !waiting;
+    }
+
+    function clearSelection() {
+      selectedSession = null;
+      document.getElementById("chat-title").textContent = "Select a handoff";
+      document.getElementById("conversation").innerHTML = '<p class="empty">Choose a waiting handoff to view the conversation.</p>';
+      document.getElementById("reply-text").disabled = true;
+      document.getElementById("send-button").disabled = true;
+      document.getElementById("resolve-button").disabled = true;
+    }
+
+    async function refresh() {
+      try {
+        await Promise.all([refreshAnalytics(), refreshHandoffs()]);
+        if (selectedSession) await refreshConversation();
+        document.getElementById("status").textContent = "Updated just now";
+      } catch (error) {
+        document.getElementById("status").textContent = error.message;
+      }
+    }
+
+    document.getElementById("reply-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!selectedSession) return;
+      const field = document.getElementById("reply-text");
+      const text = field.value.trim();
+      if (!text) return;
+      try {
+        const response = await fetch(`${API}/handoffs/${encodeURIComponent(selectedSession)}/reply`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text })
+        });
+        if (!response.ok) throw new Error(`Reply failed (${response.status})`);
+        field.value = "";
+        await refresh();
+      } catch (error) { document.getElementById("status").textContent = error.message; }
+    });
+
+    document.getElementById("resolve-button").addEventListener("click", async () => {
+      if (!selectedSession) return;
+      try {
+        const response = await fetch(`${API}/handoffs/${encodeURIComponent(selectedSession)}/resolve`, { method: "POST" });
+        if (!response.ok) throw new Error(`Resolve failed (${response.status})`);
+        await refresh();
+      } catch (error) { document.getElementById("status").textContent = error.message; }
+    });
+
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>
