@@ -6,3 +6,4 @@ data/chroma/
 data/logs/
 .ipynb_checkpoints/
 node_modules/
+logs/*.db
