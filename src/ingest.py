@@ -1,23 +1,38 @@
 """M1 - Ingestion pipeline: load docs -> split into chunks -> embed -> store in Chroma."""
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 
 from langchain_community.document_loaders import PyPDFLoader, TextLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_chroma import Chroma
 
 from src.config import (CHROMA_DIR, CHUNK_OVERLAP, CHUNK_SIZE,
                         COLLECTION_NAME, DOCS_DIR, EMBED_MODEL)
 
 SUPPORTED = {".txt", ".md", ".pdf"}
 _embeddings = None
+_vectorstore = None
+
+# Keep CPU inference from creating large worker pools on small hosts.
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 
 def get_embeddings():
     """Load the embedding model once and reuse it, preferring local cache when available."""
     global _embeddings
     if _embeddings is None:
+        # Delay PyTorch/Sentence Transformers imports until embeddings are needed.
+        import torch
+        from langchain_huggingface import HuggingFaceEmbeddings
+
+        torch.set_num_threads(1)
+        try:
+            torch.set_num_interop_threads(1)
+        except RuntimeError:
+            # PyTorch only allows this before parallel work has started.
+            pass
         try:
             _embeddings = HuggingFaceEmbeddings(
                 model_name=EMBED_MODEL,
@@ -29,11 +44,28 @@ def get_embeddings():
 
 
 def get_vectorstore():
-    return Chroma(
+    global _vectorstore
+    if _vectorstore is None:
+        from langchain_chroma import Chroma
+
+        _vectorstore = Chroma(
+            collection_name=COLLECTION_NAME,
+            embedding_function=get_embeddings(),
+            persist_directory=str(CHROMA_DIR),
+        )
+    return _vectorstore
+
+
+def _collection_count_without_model() -> int:
+    """Check whether startup ingestion is needed without loading embeddings."""
+    from langchain_chroma import Chroma
+
+    store = Chroma(
         collection_name=COLLECTION_NAME,
-        embedding_function=get_embeddings(),
+        embedding_function=None,
         persist_directory=str(CHROMA_DIR),
     )
+    return store._collection.count()
 
 
 def load_file(path: Path):
@@ -136,8 +168,7 @@ def list_docs() -> list[dict]:
 
 def ensure_ingested() -> int:
     """Ingest docs from data/docs if the vector collection is currently empty."""
-    store = get_vectorstore()
-    if store._collection.count() > 0:
+    if _collection_count_without_model() > 0:
         return 0
     return ingest_all(reset=False)
 
