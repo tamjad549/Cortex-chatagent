@@ -100,6 +100,27 @@ def list_handoffs():
         return [dict(r) for r in rows]
 
 
+def list_sessions(limit: int = 50, channel: str | None = None, status: str | None = None):
+    clauses = []
+    params = []
+    if channel:
+        clauses.append("s.channel=?")
+        params.append(channel)
+    if status:
+        clauses.append("s.status=?")
+        params.append(status)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    params.append(limit)
+    with conn() as c:
+        rows = c.execute(f"""
+            SELECT s.session_id, s.channel, s.status, s.miss_count, s.handoff_reason, s.updated_at,
+                   (SELECT COUNT(*) FROM messages m WHERE m.session_id=s.session_id) AS message_count,
+                   (SELECT text FROM messages m WHERE m.session_id=s.session_id
+                    AND m.role='customer' ORDER BY m.id DESC LIMIT 1) AS last_customer_message
+            FROM sessions s {where} ORDER BY s.updated_at DESC LIMIT ?""", params).fetchall()
+        return [dict(r) for r in rows]
+
+
 def analytics():
     with conn() as c:
         one = lambda sql: c.execute(sql).fetchone()[0]
@@ -108,6 +129,8 @@ def analytics():
         rate = round(100 * answered / (answered + unanswered), 1) if (answered + unanswered) else 0.0
         return {
             "total_sessions": one("SELECT COUNT(*) FROM sessions"),
+            "active_bot_sessions": one("SELECT COUNT(*) FROM sessions WHERE status='bot'"),
+            "resolved_sessions": one("SELECT COUNT(*) FROM sessions WHERE status='resolved'"),
             "total_customer_messages": one("SELECT COUNT(*) FROM messages WHERE role='customer'"),
             "answered": answered,
             "unanswered": unanswered,
@@ -115,7 +138,11 @@ def analytics():
             "handoffs_total": one("SELECT COUNT(*) FROM sessions WHERE handoff_reason IS NOT NULL"),
             "handoffs_waiting": one("SELECT COUNT(*) FROM sessions WHERE status='handoff'"),
             "by_channel": [dict(r) for r in c.execute(
-                "SELECT channel, COUNT(*) AS messages FROM messages WHERE role='customer' GROUP BY channel")],
+                """SELECT channel,
+                          COUNT(*) AS messages,
+                          SUM(CASE WHEN found=1 THEN 1 ELSE 0 END) AS answered,
+                          SUM(CASE WHEN found=0 THEN 1 ELSE 0 END) AS unanswered
+                   FROM messages WHERE role='customer' GROUP BY channel""")],
             "by_day": [dict(r) for r in c.execute(
                 """SELECT substr(created_at,1,10) AS day, COUNT(*) AS messages
                    FROM messages WHERE role='customer' GROUP BY day ORDER BY day""")],
