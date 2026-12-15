@@ -92,7 +92,6 @@ function Store({ theme, onToggleTheme, activeSection, onNavigate, menuOpen, onTo
             <span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
             <span className="theme-label">{theme === "light" ? "Dark" : "Light"}</span>
           </button>
-          <a className="admin-link" href={`${API}/admin`} target="_blank" rel="noreferrer">Admin Panel <span aria-hidden="true">↗</span></a>
         </nav>
       </div>
     </header>

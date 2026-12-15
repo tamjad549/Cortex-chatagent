@@ -56,5 +56,6 @@ pytest -v
 - Railway allows `https://cortex-chatagent.vercel.app` and `https://cortex-chatagent.netlify.app` by default.
 - Set `FRONTEND_URL` or comma-separated `FRONTEND_URLS` on Railway to allow additional frontend origins.
 - Netlify deploy-preview URLs for this site are also allowed by the backend CORS configuration.
+- Set `ADMIN_USERNAME` and a strong `ADMIN_PASSWORD` in Railway to enable the protected admin panel at `/admin`; the public widget does not display an Admin link.
 
-Both settings have production defaults in code; local frontend development continues to use `http://127.0.0.1:8000`.
+API URL and CORS origins have production defaults in code; local frontend development continues to use `http://127.0.0.1:8000`.

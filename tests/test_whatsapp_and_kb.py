@@ -2,6 +2,8 @@ from types import SimpleNamespace
 
 from src import ingest, rag
 
+ADMIN_AUTH = ("test-admin", "test-admin-password")
+
 
 class _FakeCollection:
     def __init__(self):
@@ -89,11 +91,15 @@ def test_whatsapp_verification_and_webhooks(client, monkeypatch):
     assert "application/xml" in r_twilio.headers["content-type"]
     assert "<Response><Message>Classes are in Gulberg III, Lahore.</Message></Response>" in r_twilio.text
 
-    r_sim = client.post("/whatsapp/simulate", json={"from_number": "+923005556666", "message": "Hello"})
+    r_sim = client.post(
+        "/whatsapp/simulate",
+        json={"from_number": "+923005556666", "message": "Hello"},
+        auth=ADMIN_AUTH,
+    )
     assert r_sim.status_code == 200
     assert r_sim.json()["session_id"] == "wa-923005556666"
 
-    sessions = client.get("/sessions", params={"channel": "whatsapp"}).json()
+    sessions = client.get("/sessions", params={"channel": "whatsapp"}, auth=ADMIN_AUTH).json()
     assert len(sessions) == 3
 
 
@@ -104,29 +110,31 @@ def test_knowledge_base_upload_list_delete_and_reingest(client, monkeypatch):
     r_bad = client.post(
         "/kb/docs/upload",
         files={"file": ("malware.exe", b"binary", "application/octet-stream")},
+        auth=ADMIN_AUTH,
     )
     assert r_bad.status_code == 400
 
     r_up = client.post(
         "/kb/docs/upload",
         files={"file": ("faq.md", b"## Timings\nOpen 10 AM to 6 PM Monday to Saturday.", "text/markdown")},
+        auth=ADMIN_AUTH,
     )
     assert r_up.status_code == 200
     assert r_up.json()["doc"]["name"] == "faq.md"
     assert r_up.json()["doc"]["chunks"] >= 1
 
-    r_list = client.get("/kb/docs")
+    r_list = client.get("/kb/docs", auth=ADMIN_AUTH)
     assert r_list.status_code == 200
     assert r_list.json()["total_docs"] == 1
     assert r_list.json()["docs"][0]["chunks"] >= 1
 
-    r_re = client.post("/kb/reingest")
+    r_re = client.post("/kb/reingest", auth=ADMIN_AUTH)
     assert r_re.status_code == 200
     assert r_re.json()["total_chunks"] >= 1
 
-    r_del = client.delete("/kb/docs/faq.md")
+    r_del = client.delete("/kb/docs/faq.md", auth=ADMIN_AUTH)
     assert r_del.status_code == 200
-    assert client.get("/kb/docs").json()["total_docs"] == 0
+    assert client.get("/kb/docs", auth=ADMIN_AUTH).json()["total_docs"] == 0
 
 
 def test_rag_answer_and_no_answer_fallback(monkeypatch):

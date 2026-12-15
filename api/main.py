@@ -1,14 +1,22 @@
 """FastAPI gateway: multi-channel RAG chat, knowledge base ingestion, WhatsApp webhook, handoff, analytics."""
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
 
 from src import db, ingest, rag, whatsapp
-from src.config import BASE_DIR, FRONTEND_URLS, WHATSAPP_VERIFY_TOKEN
+from src.config import (
+    ADMIN_PASSWORD,
+    ADMIN_USERNAME,
+    BASE_DIR,
+    FRONTEND_URLS,
+    WHATSAPP_VERIFY_TOKEN,
+)
 
 ADMIN_HTML = BASE_DIR / "admin" / "index.html"
 
@@ -18,6 +26,34 @@ HANDOFF_WORDS = ("human", "agent", "real person", "representative", "support sta
 HANDOFF_REPLY = ("Sure, I'm connecting you to a human agent. "
                  "Please wait, someone will reply shortly.")
 WAIT_REPLY = "A human agent has been notified and will reply here shortly."
+admin_auth = HTTPBasic(auto_error=False)
+
+
+def require_admin(credentials: HTTPBasicCredentials | None = Depends(admin_auth)) -> None:
+    if not ADMIN_USERNAME or not ADMIN_PASSWORD:
+        raise HTTPException(status_code=503, detail="Admin authentication is not configured")
+
+    if credentials is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Administrator authentication required",
+            headers={"WWW-Authenticate": 'Basic realm="Cortex Admin"'},
+        )
+
+    username_matches = secrets.compare_digest(
+        credentials.username.encode("utf-8"),
+        ADMIN_USERNAME.encode("utf-8"),
+    )
+    password_matches = secrets.compare_digest(
+        credentials.password.encode("utf-8"),
+        ADMIN_PASSWORD.encode("utf-8"),
+    )
+    if not username_matches or not password_matches:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid administrator credentials",
+            headers={"WWW-Authenticate": 'Basic realm="Cortex Admin"'},
+        )
 
 
 @asynccontextmanager
@@ -123,7 +159,6 @@ def root():
         "name": "Cortex ChatAgent API",
         "status": "ok",
         "docs_url": "/docs",
-        "admin_url": "/admin",
         "health_url": "/health",
     }
 
@@ -133,7 +168,7 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/admin", include_in_schema=False)
+@app.get("/admin", include_in_schema=False, dependencies=[Depends(require_admin)])
 def admin_panel():
     if not ADMIN_HTML.exists():
         raise HTTPException(status_code=404, detail="Admin panel not found")
@@ -150,13 +185,13 @@ def chat(req: ChatRequest):
 
 # --- Knowledge Base (Admin Ingestion) ---
 
-@app.get("/kb/docs")
+@app.get("/kb/docs", dependencies=[Depends(require_admin)])
 def list_knowledge_docs():
     docs = ingest.list_docs()
     return {"docs": docs, "total_docs": len(docs), "total_chunks": sum(d["chunks"] for d in docs)}
 
 
-@app.post("/kb/docs/upload")
+@app.post("/kb/docs/upload", dependencies=[Depends(require_admin)])
 async def upload_knowledge_doc(file: UploadFile = File(...)):
     content = await file.read()
     try:
@@ -167,7 +202,7 @@ async def upload_knowledge_doc(file: UploadFile = File(...)):
     return {"ok": True, "doc": info}
 
 
-@app.delete("/kb/docs/{filename}")
+@app.delete("/kb/docs/{filename}", dependencies=[Depends(require_admin)])
 def delete_knowledge_doc(filename: str):
     safe = Path(filename).name
     if safe != filename:
@@ -179,7 +214,7 @@ def delete_knowledge_doc(filename: str):
     return {"ok": True, "deleted": safe}
 
 
-@app.post("/kb/reingest")
+@app.post("/kb/reingest", dependencies=[Depends(require_admin)])
 def reingest_knowledge_base():
     chunks = ingest.ingest_all(reset=True)
     rag.reset_store()
@@ -230,7 +265,11 @@ async def receive_whatsapp_webhook(request: Request):
     return {"ok": True, "processed": len(replies), "replies": replies}
 
 
-@app.post("/whatsapp/simulate", response_model=ChatResponse)
+@app.post(
+    "/whatsapp/simulate",
+    response_model=ChatResponse,
+    dependencies=[Depends(require_admin)],
+)
 def simulate_whatsapp_message(req: WhatsAppSimRequest):
     msg = req.message.strip()
     if not msg:
@@ -241,7 +280,7 @@ def simulate_whatsapp_message(req: WhatsAppSimRequest):
 
 # --- Sessions, Human Handoff & Analytics ---
 
-@app.get("/sessions")
+@app.get("/sessions", dependencies=[Depends(require_admin)])
 def list_all_sessions(
     limit: int = Query(default=50, ge=1, le=200),
     channel: str | None = None,
@@ -259,12 +298,12 @@ def session_messages(session_id: str, after_id: int = 0):
     return {"status": session["status"], "channel": session["channel"], "messages": db.get_messages(session_id, after_id)}
 
 
-@app.get("/handoffs")
+@app.get("/handoffs", dependencies=[Depends(require_admin)])
 def handoffs():
     return db.list_handoffs()
 
 
-@app.post("/handoffs/{session_id}/reply")
+@app.post("/handoffs/{session_id}/reply", dependencies=[Depends(require_admin)])
 def agent_reply(session_id: str, body: AgentReply):
     session = db.find_session(session_id)
     if not session:
@@ -282,7 +321,7 @@ def agent_reply(session_id: str, body: AgentReply):
     return {"ok": True, "delivery": delivery}
 
 
-@app.post("/handoffs/{session_id}/resolve")
+@app.post("/handoffs/{session_id}/resolve", dependencies=[Depends(require_admin)])
 def resolve(session_id: str):
     if not db.find_session(session_id):
         raise HTTPException(status_code=404, detail="Session not found")
@@ -290,6 +329,6 @@ def resolve(session_id: str):
     return {"ok": True}
 
 
-@app.get("/analytics")
+@app.get("/analytics", dependencies=[Depends(require_admin)])
 def analytics():
     return db.analytics()

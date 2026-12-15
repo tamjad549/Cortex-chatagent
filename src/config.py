@@ -19,6 +19,8 @@ FRONTEND_URLS = tuple(dict.fromkeys(
     for origin in value.split(",")
     if origin.strip()
 ))
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 
 DOCS_DIR = BASE_DIR / "data" / "docs"
 CHROMA_DIR = BASE_DIR / "data" / "chroma"
