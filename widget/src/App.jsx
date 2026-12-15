@@ -4,7 +4,12 @@ import "./App.css";
 const DEFAULT_API = import.meta.env.DEV
   ? "http://127.0.0.1:8000"
   : "https://cortex-chatagent-production-0b712d36.up.railway.app";
-const API = import.meta.env.VITE_API_URL || DEFAULT_API;
+const configuredApi = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, "");
+const LOCAL_API_URL = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
+const API =
+  configuredApi && (import.meta.env.DEV || !LOCAL_API_URL.test(configuredApi))
+    ? configuredApi
+    : DEFAULT_API;
 
 const WELCOME = {
   role: "bot",
