@@ -8,6 +8,7 @@ load_dotenv(BASE_DIR / ".env")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 EMBED_MODEL = os.getenv("EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://cortex-chatagent.netlify.app").rstrip("/")
 
 DOCS_DIR = BASE_DIR / "data" / "docs"
 CHROMA_DIR = BASE_DIR / "data" / "chroma"

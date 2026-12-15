@@ -15,6 +15,29 @@ def test_health_and_admin_routes(client):
     assert "Cortex ChatAgent Admin" in r_admin.text
 
 
+def test_cors_allows_netlify_site_and_deploy_previews(client):
+    headers = {
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+    }
+    allowed_origins = [
+        "https://cortex-chatagent.netlify.app",
+        "https://agent-6b2006d19430c36ad593bd9b--cortex-chatagent.netlify.app",
+    ]
+
+    for origin in allowed_origins:
+        response = client.options("/chat", headers={**headers, "Origin": origin})
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == origin
+
+    denied = client.options(
+        "/chat",
+        headers={**headers, "Origin": "https://unrelated-site.example"},
+    )
+    assert denied.status_code == 400
+    assert "access-control-allow-origin" not in denied.headers
+
+
 def test_chat_answered_and_empty_validation(client, monkeypatch):
     monkeypatch.setattr(
         rag,

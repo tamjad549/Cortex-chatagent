@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from src import db, ingest, rag, whatsapp
-from src.config import BASE_DIR, WHATSAPP_VERIFY_TOKEN
+from src.config import BASE_DIR, FRONTEND_URL, WHATSAPP_VERIFY_TOKEN
 
 ADMIN_HTML = BASE_DIR / "admin" / "index.html"
 
@@ -34,7 +34,12 @@ app = FastAPI(title="Cortex ChatAgent API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        FRONTEND_URL,
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_origin_regex=r"https://[a-z0-9-]+--cortex-chatagent\.netlify\.app",
     allow_methods=["*"],
     allow_headers=["*"],
 )
