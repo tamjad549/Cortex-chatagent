@@ -2,9 +2,6 @@ fastapi
 uvicorn
 python-dotenv
 python-multipart
-# Render free instances do not provide a GPU; install the CPU-only PyTorch wheel.
---extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.15.0+cpu
 langchain
 langchain-community
 langchain-groq
