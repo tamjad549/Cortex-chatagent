@@ -536,11 +536,31 @@
   </main>
 
   <script>
-    const API = window.CORTEX_API_URL || (
-      location.protocol.startsWith("http") && location.port === "8000"
-        ? location.origin
-        : "https://cortex-chatagent-production-0b712d36.up.railway.app"
+    function isProductionApiUrl(value) {
+      try {
+        const url = new URL(value);
+        const hostname = url.hostname.replace(/^\[|\]$/g, "");
+        const isLoopback =
+          hostname === "localhost" ||
+          hostname.endsWith(".localhost") ||
+          hostname === "::1" ||
+          /^127(?:\.\d{1,3}){3}$/.test(hostname);
+        return url.protocol === "https:" && !isLoopback;
+      } catch {
+        return false;
+      }
+    }
+
+    const localAdminPage = ["localhost", "127.0.0.1", "::1"].includes(
+      location.hostname.replace(/^\[|\]$/g, "")
     );
+    const configuredApi = window.CORTEX_API_URL?.trim().replace(/\/+$/, "");
+    const API =
+      configuredApi && (localAdminPage || isProductionApiUrl(configuredApi))
+        ? configuredApi
+        : localAdminPage
+          ? location.origin
+          : "https://cortex-chatagent-production-0b712d36.up.railway.app";
 
     let selectedSession = null;
     let sessionFilter = "handoff";

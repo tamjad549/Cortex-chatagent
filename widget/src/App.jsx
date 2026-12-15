@@ -2,13 +2,27 @@ import { useEffect, useRef, useState } from "react";
 import "./App.css";
 
 const DEFAULT_API = import.meta.env.DEV
-  ? ""
-  // ? "http://127.0.0.1:8000"
+  ? "http://127.0.0.1:8000"
   : "https://cortex-chatagent-production-0b712d36.up.railway.app";
 const configuredApi = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, "");
-const LOCAL_API_URL = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
+
+function isProductionApiUrl(value) {
+  try {
+    const url = new URL(value);
+    const hostname = url.hostname.replace(/^\[|\]$/g, "");
+    const isLoopback =
+      hostname === "localhost" ||
+      hostname.endsWith(".localhost") ||
+      hostname === "::1" ||
+      /^127(?:\.\d{1,3}){3}$/.test(hostname);
+    return url.protocol === "https:" && !isLoopback;
+  } catch {
+    return false;
+  }
+}
+
 const API =
-  configuredApi && (import.meta.env.DEV || !LOCAL_API_URL.test(configuredApi))
+  configuredApi && (import.meta.env.DEV || isProductionApiUrl(configuredApi))
     ? configuredApi
     : DEFAULT_API;
 

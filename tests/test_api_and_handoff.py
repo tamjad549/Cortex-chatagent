@@ -22,7 +22,7 @@ def test_cors_allows_netlify_site_and_deploy_previews(client):
     }
     allowed_origins = [
         "https://cortex-chatagent.netlify.app",
-        "https://agent-6b2006d19430c36ad593bd9b--cortex-chatagent.netlify.app",
+        "https://deploy-preview-123--cortex-chatagent.netlify.app",
     ]
 
     for origin in allowed_origins:
