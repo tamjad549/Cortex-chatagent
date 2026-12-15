@@ -15,12 +15,13 @@ def test_health_and_admin_routes(client):
     assert "Cortex ChatAgent Admin" in r_admin.text
 
 
-def test_cors_allows_netlify_site_and_deploy_previews(client):
+def test_cors_allows_vercel_netlify_and_deploy_previews(client):
     headers = {
         "Access-Control-Request-Method": "POST",
         "Access-Control-Request-Headers": "content-type",
     }
     allowed_origins = [
+        "https://cortex-chatagent.vercel.app",
         "https://cortex-chatagent.netlify.app",
         "https://deploy-preview-123--cortex-chatagent.netlify.app",
     ]

@@ -8,7 +8,17 @@ load_dotenv(BASE_DIR / ".env")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 EMBED_MODEL = os.getenv("EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
-FRONTEND_URL = os.getenv("FRONTEND_URL", "https://cortex-chatagent.netlify.app").rstrip("/")
+FRONTEND_URLS = tuple(dict.fromkeys(
+    origin.strip().rstrip("/")
+    for value in (
+        "https://cortex-chatagent.vercel.app",
+        "https://cortex-chatagent.netlify.app",
+        os.getenv("FRONTEND_URL", ""),
+        os.getenv("FRONTEND_URLS", ""),
+    )
+    for origin in value.split(",")
+    if origin.strip()
+))
 
 DOCS_DIR = BASE_DIR / "data" / "docs"
 CHROMA_DIR = BASE_DIR / "data" / "chroma"

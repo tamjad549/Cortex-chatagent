@@ -52,8 +52,9 @@ pytest -v
 
 ## Deployment URLs
 
-- Netlify frontend: set `VITE_API_URL` to `https://cortex-chatagent-production-0b712d36.up.railway.app`.
-- Railway backend: set `FRONTEND_URL` to `https://cortex-chatagent.netlify.app`.
+- Vercel frontend: set `VITE_API_URL` to `https://cortex-chatagent-production-0b712d36.up.railway.app`.
+- Railway allows `https://cortex-chatagent.vercel.app` and `https://cortex-chatagent.netlify.app` by default.
+- Set `FRONTEND_URL` or comma-separated `FRONTEND_URLS` on Railway to allow additional frontend origins.
 - Netlify deploy-preview URLs for this site are also allowed by the backend CORS configuration.
 
 Both settings have production defaults in code; local frontend development continues to use `http://127.0.0.1:8000`.
